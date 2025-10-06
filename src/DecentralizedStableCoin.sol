@@ -41,6 +41,18 @@ DSCEngine smart contract.
  */
 
 contract LittStableCoin is ERC20Burnable, Ownable {
+    error LittStableCoin_MustBeMoreThanZero();
+    error LittStableCoin_BurnAmountExceedsBalance();
+
     constructor() ERC20("LittStableCoin", "LSC") {}
-    
+
+    function burn(uint256 _amount) public override onlyOwner() {
+        uint256 balance = balanceOf(msg.sender);
+        if (_amount <= 0) {
+            revert LittStableCoin_MustBeoreThanZero();
+        }
+        if (_amount < balance) {
+            revert LittStableCoin_BurnAmountExceedsBalance();
+        }
+    }
 }
