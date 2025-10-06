@@ -54,5 +54,6 @@ contract LittStableCoin is ERC20Burnable, Ownable {
         if (_amount < balance) {
             revert LittStableCoin_BurnAmountExceedsBalance();
         }
+        super.burn(_amount);
     }
 }
