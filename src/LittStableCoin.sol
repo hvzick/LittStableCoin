@@ -29,8 +29,8 @@ import { ERC20Burnable, ERC20 } from "@openzeppelin/contracts/token/ERC20/extens
 import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
 
 /*
- * @title DecentralizedStableCoin
- * @author Patrick Collins
+ * @title LittStableCoin
+ * @author Hazik
  * Collateral: Exogenous
  * Minting (Stability Mechanism): Decentralized (Algorithmic)
  * Value (Relative Stability): Anchored (Pegged to USD)
