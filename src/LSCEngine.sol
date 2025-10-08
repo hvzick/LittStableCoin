@@ -25,7 +25,7 @@
 
 pragma solidity ^0.8.20;
 
-import { OracleLib, AggregatorV3Interface } from "./libraries/OracleLib.sol";
+// import { OracleLib, AggregatorV3Interface } from "./libraries/OracleLib.sol";
 // The correct path for ReentrancyGuard in latest Openzeppelin contracts is
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
@@ -52,6 +52,66 @@ import { LittStableCoin } from "./LittStableCoin.sol";
  */
 
 contract LSCEngine {
+    ///////////////////////
+    //       ERRORS      //
+    ///////////////////////
+
+    error LSCEngine__NeedsMoreThanZero();
+    error LSCEngine__TokenAddressAndPriceFeedAddressMustBeSameLength();
+
+    ////////////////////////////////
+    //       STATE VARIABLES      //
+    ////////////////////////////////
+
+    mapping (address token => address priceFeed) private s_priceFeeds; // token address -> price feed address
+    LittStableCoin private immutable i_lsc; // the stable coin
+
+
+    ///////////////////////
+    //     MODIFIERS     //
+    ///////////////////////
+
+    modifier moreThanZero(uint256 _amount) {
+        if (_amount == 0) {
+            revert LSCEngine__NeedsMoreThanZero();
+        }
+        _;
+    }
+
+    modifier isAllowedToken(address _token) {
+        // check if token is allowed
+        _;
+        
+    }
+
+    ///////////////////////
+    //     FUNCTIONS     //
+    ///////////////////////
+
+    constructor(address[] memory tokenAddress, address[] memory priceFeedAddress, address lscAddress) {
+        // Use USD Price Feeds, ETH / USD, BTC / USD
+        // check tokenAddress and priceFeedAddress are same length
+        if (tokenAddress.length != priceFeedAddress.length) {
+            revert LSCEngine__TokenAddressAndPriceFeedAddressMustBeSameLength();
+        }
+        // loop through tokenAddress and priceFeedAddress and add to s_priceFeeds mapping
+        for (uint i = 0; i < tokenAddress.length; i++) {
+            s_priceFeeds[tokenAddress[i]] = priceFeedAddress[i];
+        }
+        i_lsc = LittStableCoin(lscAddress);
+    }
+
+    ///////////////////////////////
+    //    EXTERNAL FUNCTIONS     //
+    ///////////////////////////////
+
+    /*
+    @param _tokenCollateralAddress: The address of the token to deposit as collateral
+    @param _amountCollateral: The amount of collateral to deposit
+    */
+    function depositCollateral(address _tokenCollateralAddress, uint256 _amountCollateral)  external moreThanZero(_amountCollateral) {
+        
+    }
     function depositCollateralAndMintLsc() external {}
 
     function redeemCollateralForLsc() external {}
