@@ -31,6 +31,8 @@ import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.s
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import { LittStableCoin } from "./LittStableCoin.sol";
 
+import {AggregatorV3Interface} from "@chainlink/contracts/src/v0.8/interfaces/AggregatorV3Interface.sol";
+
 /*
  * @title LSCEngine
  * @author Hazik
@@ -64,11 +66,14 @@ contract LSCEngine is ReentrancyGuard {
     ////////////////////////////////
     //       STATE VARIABLES      //
     ////////////////////////////////
-
+    uint256 private constant ADDITIONAL_FEED_PRECISION = 1e10;
+        uint256 private constant PRECISION = 1e18;
     mapping(address token => address priceFeed) private s_priceFeeds; // token address -> price feed address
     LittStableCoin private immutable I_LSC; // the stable coin
     mapping(address user => mapping(address token => uint256 amount)) private s_collateralDeposited; // user address ->
         // token address -> amount deposited
+    mapping (address user => uint256 amountLscMinted) private s_LscMinted;
+    address[] private s_collateralTokens;
 
     ///////////////////////
     //       EVENTS      //
@@ -98,15 +103,16 @@ contract LSCEngine is ReentrancyGuard {
     //     FUNCTIONS     //
     ///////////////////////
 
-    constructor(address[] memory tokenAddress, address[] memory priceFeedAddress, address lscAddress) {
+    constructor(address[] memory tokenAddresses, address[] memory priceFeedAddress, address lscAddress) {
         // Use USD Price Feeds, ETH / USD, BTC / USD
         // check tokenAddress and priceFeedAddress are same length
-        if (tokenAddress.length != priceFeedAddress.length) {
+        if (tokenAddresses.length != priceFeedAddress.length) {
             revert LSCEngine__TokenAddressAndPriceFeedAddressMustBeSameLength();
         }
         // loop through tokenAddress and priceFeedAddress and add to s_priceFeeds mapping
-        for (uint256 i = 0; i < tokenAddress.length; i++) {
-            s_priceFeeds[tokenAddress[i]] = priceFeedAddress[i];
+        for (uint256 i = 0; i < tokenAddresses.length; i++) {
+            s_priceFeeds[tokenAddresses[i]] = priceFeedAddress[i];
+            s_collateralTokens.push(tokenAddresses[i]);
         }
         I_LSC = LittStableCoin(lscAddress);
     }
@@ -138,6 +144,16 @@ contract LSCEngine is ReentrancyGuard {
         }
     }
 
+    /*
+     * @param amountDscToMint: The amount of DSC you want to mint
+     * You can only mint DSC if you have enough collateral
+     */
+    function mindLsc(uint256 amountLscToMint) external moreThanZero(amountLscToMint) nonReentrant {
+        s_LscMinted[msg.sender] += amountLscToMint;
+        // check if they mint too much ($150 LSC for $100 ETH)
+        revertIfHealthFacterIsBroken(msg.sender);
+    }
+
     function depositCollateralAndMintLsc() external { }
 
     function redeemCollateralForLsc() external { }
@@ -145,4 +161,56 @@ contract LSCEngine is ReentrancyGuard {
     function burnLsc() external { }
 
     function liquidate() external { }
+
+    //////////////////////////////////////////////
+    //    PRIVATE & INTERNAL VIEW FUNCTIONS     //
+    //////////////////////////////////////////////
+
+    /*
+     * returns How close to liquidation a user is
+     * If a user goes below 1, they can get lquidated
+     */
+
+    function _getAccountInformation(address _user) private view returns(uint256 totalLscMinted, uint256 collateralValueInUSD) {
+        totalLscMinted = s_LscMinted[_user];
+collateralValueInUSD = getAccountCollateralValue(_user);
+    }
+
+    function _healthFactor(address _user) private view returns(uint256) {
+        // 1. Total LSC minted
+        // 2. Total Collateral Value
+        (uint256 totalLscMinted, uint256 collateralValueInUSD) = _getAccountInformation(_user);
+
+    }
+
+    function revertIfHealthFacterIsBroken(address _user) internal view {
+        // 1. Check Health Factor (Do they have enough Collateral)
+        // 2. Revert If They Dont
+    }
+
+    //////////////////////////////////////////////
+    //    PUBLIC & EXTERNAL VIEW FUNCTIONS     //
+    //////////////////////////////////////////////
+
+    function getAccountCollateralValue(address _user) public view returns (uint256 totalCollateralValueInUsd) {
+        for (uint256 i = 0; i < s_collateralTokens.length; i++) {
+address token = s_collateralTokens[i];
+uint256 amount = s_collateralDeposited[_user][token];
+totalCollateralValueInUsd += getUsdValue(token, amount);
+        }
+        return totalCollateralValueInUsd;
+    }
+
+    function getUsdValue(
+        address token,
+        uint256 amount // in WEI
+    )
+        public
+        view
+        returns (uint256)
+    {
+        AggregatorV3Interface priceFeed = AggregatorV3Interface(s_priceFeeds[token]);
+        (, int256 price,,,) = priceFeed.latestRoundData();
+        return (uint256(price) * ADDITIONAL_FEED_PRECISION * amount) / PRECISION;
+    }
 }
