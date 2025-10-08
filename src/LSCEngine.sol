@@ -27,12 +27,12 @@ pragma solidity ^0.8.20;
 
 // import { OracleLib, AggregatorV3Interface } from "./libraries/OracleLib.sol";
 // The correct path for ReentrancyGuard in latest Openzeppelin contracts is
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import { LittStableCoin } from "./LittStableCoin.sol";
 
 /*
- * @title DSCEngine
+ * @title LSCEngine
  * @author Hazik
 
  * The system is designed to be as minimal as possible, and have the tokens maintain a 1 token == $1 peg at all times.
@@ -43,29 +43,38 @@ import { LittStableCoin } from "./LittStableCoin.sol";
 
  * It is similar to DAI if DAI had no governance, no fees, and was backed by only WETH and WBTC.
 
- * Our DSC system should always be "overcollateralized". At no point, should the value of
- * all collateral < the $ backed value of all the DSC.
+ * Our LSC system should always be "overcollateralized". At no point, should the value of
+ * all collateral < the $ backed value of all the LSC.
 
  * @notice This contract is the core of the Decentralized Stablecoin system. It handles all the logic
- * for minting and redeeming DSC, as well as depositing and withdrawing collateral.
+ * for minting and redeeming LSC, as well as depositing and withdrawing collateral.
  * @notice This contract is based on the MakerDAO DSS system
  */
 
-contract LSCEngine {
+contract LSCEngine is ReentrancyGuard {
     ///////////////////////
     //       ERRORS      //
     ///////////////////////
 
     error LSCEngine__NeedsMoreThanZero();
     error LSCEngine__TokenAddressAndPriceFeedAddressMustBeSameLength();
+    error LSCEngine__NotAllowedToken();
+    error LSCEngine__TransferFailed();
 
     ////////////////////////////////
     //       STATE VARIABLES      //
     ////////////////////////////////
 
-    mapping (address token => address priceFeed) private s_priceFeeds; // token address -> price feed address
-    LittStableCoin private immutable i_lsc; // the stable coin
+    mapping(address token => address priceFeed) private s_priceFeeds; // token address -> price feed address
+    LittStableCoin private immutable I_LSC; // the stable coin
+    mapping(address user => mapping(address token => uint256 amount)) private s_collateralDeposited; // user address ->
+        // token address -> amount deposited
 
+    ///////////////////////
+    //       EVENTS      //
+    ///////////////////////
+
+    event CollateralDeposited(address indexed user, address indexed token, uint256 indexed amount);
 
     ///////////////////////
     //     MODIFIERS     //
@@ -79,9 +88,10 @@ contract LSCEngine {
     }
 
     modifier isAllowedToken(address _token) {
-        // check if token is allowed
+        if (s_priceFeeds[_token] == address(0)) {
+            revert LSCEngine__NotAllowedToken();
+        }
         _;
-        
     }
 
     ///////////////////////
@@ -95,10 +105,10 @@ contract LSCEngine {
             revert LSCEngine__TokenAddressAndPriceFeedAddressMustBeSameLength();
         }
         // loop through tokenAddress and priceFeedAddress and add to s_priceFeeds mapping
-        for (uint i = 0; i < tokenAddress.length; i++) {
+        for (uint256 i = 0; i < tokenAddress.length; i++) {
             s_priceFeeds[tokenAddress[i]] = priceFeedAddress[i];
         }
-        i_lsc = LittStableCoin(lscAddress);
+        I_LSC = LittStableCoin(lscAddress);
     }
 
     ///////////////////////////////
@@ -106,17 +116,33 @@ contract LSCEngine {
     ///////////////////////////////
 
     /*
+    @notice follows CEI
     @param _tokenCollateralAddress: The address of the token to deposit as collateral
     @param _amountCollateral: The amount of collateral to deposit
     */
-    function depositCollateral(address _tokenCollateralAddress, uint256 _amountCollateral)  external moreThanZero(_amountCollateral) {
-        
+
+    function depositCollateral(
+        address _tokenCollateralAddress,
+        uint256 _amountCollateral
+    )
+        external
+        moreThanZero(_amountCollateral)
+        isAllowedToken(_tokenCollateralAddress)
+        nonReentrant
+    {
+        s_collateralDeposited[msg.sender][_tokenCollateralAddress] += _amountCollateral;
+        emit CollateralDeposited(msg.sender, _tokenCollateralAddress, _amountCollateral);
+        bool success = IERC20(_tokenCollateralAddress).transferFrom(msg.sender, address(this), _amountCollateral);
+        if (!success) {
+            revert LSCEngine__TransferFailed();
+        }
     }
-    function depositCollateralAndMintLsc() external {}
 
-    function redeemCollateralForLsc() external {}
+    function depositCollateralAndMintLsc() external { }
 
-    function burnLsc() external {}
+    function redeemCollateralForLsc() external { }
 
-    function liquidate() external {}
+    function burnLsc() external { }
+
+    function liquidate() external { }
 }

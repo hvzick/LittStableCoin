@@ -45,7 +45,7 @@ contract LittStableCoin is ERC20Burnable, Ownable {
     error LittStableCoin__BurnAmountExceedsBalance();
     error LittStableCoin__NotZeroAddress();
 
-    constructor() ERC20("LittStableCoin", "LSC")  Ownable(0xe65EAC370dB1079688f8e1e4B9a35A841aac2bac) {}
+    constructor() ERC20("LittStableCoin", "LSC") Ownable(0xe65EAC370dB1079688f8e1e4B9a35A841aac2bac) { }
 
     function burn(uint256 _amount) public override onlyOwner {
         uint256 balance = balanceOf(msg.sender);
