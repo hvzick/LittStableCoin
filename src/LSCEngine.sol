@@ -62,12 +62,17 @@ contract LSCEngine is ReentrancyGuard {
     error LSCEngine__TokenAddressAndPriceFeedAddressMustBeSameLength();
     error LSCEngine__NotAllowedToken();
     error LSCEngine__TransferFailed();
+    error LSCEngine__BreaksHealthFactor(uint256 healthFactor);
 
     ////////////////////////////////
     //       STATE VARIABLES      //
     ////////////////////////////////
+
     uint256 private constant ADDITIONAL_FEED_PRECISION = 1e10;
-        uint256 private constant PRECISION = 1e18;
+    uint256 private constant PRECISION = 1e18;
+    uint256 private constant LIQUIDATION_THRESHOLD = 50; // 200% over collateralized
+    uint256 private constant LIQUIDATION_PRECISION = 100;
+    uint256 private constant MIN_HEALTH_FACTOR = 1;
     mapping(address token => address priceFeed) private s_priceFeeds; // token address -> price feed address
     LittStableCoin private immutable I_LSC; // the stable coin
     mapping(address user => mapping(address token => uint256 amount)) private s_collateralDeposited; // user address ->
@@ -151,7 +156,7 @@ contract LSCEngine is ReentrancyGuard {
     function mindLsc(uint256 amountLscToMint) external moreThanZero(amountLscToMint) nonReentrant {
         s_LscMinted[msg.sender] += amountLscToMint;
         // check if they mint too much ($150 LSC for $100 ETH)
-        revertIfHealthFacterIsBroken(msg.sender);
+        _revertIfHealthFacterIsBroken(msg.sender);
     }
 
     function depositCollateralAndMintLsc() external { }
@@ -180,12 +185,18 @@ collateralValueInUSD = getAccountCollateralValue(_user);
         // 1. Total LSC minted
         // 2. Total Collateral Value
         (uint256 totalLscMinted, uint256 collateralValueInUSD) = _getAccountInformation(_user);
-
+        //  collateralValueInUSD / totalLscMinted; collateralValueInUSD / totalLscMinted; = 1 to 1 ratio its can easyily go under collateralized
+        uint256 coollateralAdjustedForThreshold = (collateralValueInUSD * LIQUIDATION_THRESHOLD) / LIQUIDATION_PRECISION;
+return (coollateralAdjustedForThreshold ^ PRECISION) / totalLscMinted; // if < 1 = liquidated
     }
 
-    function revertIfHealthFacterIsBroken(address _user) internal view {
+    function _revertIfHealthFacterIsBroken(address _user) internal view {
         // 1. Check Health Factor (Do they have enough Collateral)
         // 2. Revert If They Dont
+        uint256 userHealthFactor = _healthFactor(_user);
+        if (userHealthFactor < MIN_HEALTH_FACTOR) {
+            revert LSCEngine__BreaksHealthFactor(userHealthFactor);
+        }
     }
 
     //////////////////////////////////////////////
